@@ -298,7 +298,7 @@ executor.initWorkers("com.mycompany.workers");  // Package to scan for @WorkerTa
 
 ## Monitoring Workers
 
-Enable Prometheus metrics collection for monitoring workers:
+Collect Micrometer/Prometheus metrics for monitoring workers. The SDK publishes into a `MeterRegistry` you provide; it does not start a metrics web server.
 
 ```groovy
 // Using conductor-client-metrics module
@@ -307,11 +307,25 @@ dependencies {
 }
 ```
 
+**Spring Boot:** add Actuator and the Prometheus registry, and SDK metrics appear on `/actuator/prometheus` automatically (no wiring code needed):
+
+```groovy
+dependencies {
+    implementation 'org.conductoross:conductor-client-metrics:5.1.0'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+}
+```
+
+**Plain Java:** create a registry, pass it to the collector, and expose it yourself:
+
 ```java
 import com.netflix.conductor.client.metrics.prometheus.PrometheusMetricsCollector;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 
-PrometheusMetricsCollector metricsCollector = new PrometheusMetricsCollector();
-metricsCollector.startServer(); // http://localhost:9991/metrics
+PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+PrometheusMetricsCollector metricsCollector = new PrometheusMetricsCollector(registry);
 
 ConductorClient client = ConductorClient.builder()
     .basePath("...")
@@ -324,6 +338,8 @@ WorkflowClient workflowClient = new WorkflowClient(client);
 TaskRunnerConfigurer configurer = new TaskRunnerConfigurer.Builder(taskClient, workers)
     .withThreadCount(10)
     .build();
+
+// Expose registry.scrape() from an HTTP endpoint your application owns.
 ```
 
 When a `MetricsCollector` is attached to the `ConductorClient`, downstream clients (`TaskClient`, `WorkflowClient`, `TaskRunnerConfigurer`) automatically register themselves as event listeners.
